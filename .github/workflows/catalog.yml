@@ -1,0 +1,41 @@
+name: Refresh approved MOD catalog
+on:
+  push:
+    branches: [main]
+    paths:
+      - "approved/**"
+      - "tools/**"
+      - "poster-ids.json"
+      - ".github/workflows/catalog.yml"
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: catalog-main
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+      - run: python3 -B -m unittest discover -s tools -p 'test_*.py'
+      - run: python3 -B tools/build_catalog.py
+        env:
+          GH_CATALOG_READ_TOKEN: ${{ github.token }}
+      - name: Commit only the generated index
+        shell: bash
+        run: |
+          set -eu
+          git add -- catalog.json
+          if git diff --cached --quiet -- catalog.json; then echo 'Catalog unchanged.'; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh approved workshop index" -- catalog.json
+          git push origin HEAD:main
